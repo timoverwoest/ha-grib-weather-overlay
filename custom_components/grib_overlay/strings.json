@@ -33,7 +33,9 @@
       "no_parameters_selected": "Select at least one parameter."
     },
     "abort": {
-      "already_configured": "This source/dataset combination is already configured."
+      "already_configured": "This source/dataset combination is already configured.",
+      "dataset_already_configured": "Another source, {entry}, already uses that dataset. Each dataset is set up once; pick a different one.",
+      "reconfigured": "Done. The cached images of the previous dataset have been removed; the first run of the new one is downloading in the background."
     }
   },
   "options": {
@@ -90,7 +92,7 @@
   "issues": {
     "dataset_retired": {
       "title": "{entry}: the dataset is no longer available",
-      "description": "{source} no longer publishes **{dataset}**, so this source will never update again and the cards for it keep showing its last run.\n\n{reason}\n\nThe dataset of an existing entry cannot be changed, so remove this one under Settings > Devices & services and add a new entry for the dataset you want. This message disappears once the entry is gone."
+      "description": "{source} no longer publishes **{dataset}**, so this source will never update again and the cards for it keep showing its last run.\n\n{reason}\n\nTo fix it, open **Settings > Devices & services > GRIB Weather Overlay**, use the three-dot menu next to this source and choose **Reconfigure**. Picking another dataset there keeps this source, its sensors and their history, and any card that points at it by `entry_id`. This message disappears once the source has a dataset that works."
     }
   }
 }

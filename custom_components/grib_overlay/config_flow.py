@@ -36,12 +36,22 @@ from .const import (
     DOMAIN,
     MAX_FORECAST_HORIZON_HOURS,
 )
+from .coordinator import enabled_parameter_keys
 from .sources.base import GribDatasetInfo, GribSourceAuthError, GribSourceError
 from .sources.registry import SOURCE_REGISTRY, get_source_class
 
 
 class GribOverlayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handles: pick source + API key -> pick dataset -> pick parameters."""
+    """Handles: pick source + API key -> pick dataset -> pick parameters.
+
+    The same three steps serve two purposes. Adding an entry ends in
+    async_create_entry; re-pointing one (async_step_reconfigure) ends in
+    async_update_reload_and_abort, so the entry keeps its id -- and with it its
+    device, its sensors and their history, and any card that pinned it by
+    ``entry_id``. That matters because a provider can withdraw a dataset (DWD
+    did, to ICON-D2, in December 2026) and the dataset is otherwise fixed for
+    the life of an entry.
+    """
 
     VERSION = 1
 
@@ -52,6 +62,27 @@ class GribOverlayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._notification_api_key: str | None = None
         self._datasets: list[GribDatasetInfo] = []
         self._dataset: GribDatasetInfo | None = None
+
+    @property
+    def _reconfiguring(self) -> bool:
+        """Whether this flow is re-pointing an entry rather than adding one."""
+        return self.source == config_entries.SOURCE_RECONFIGURE
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Re-point this entry at another source, dataset or set of parameters.
+
+        Runs the ordinary three steps with the entry's current choices filled
+        in, so the only thing the user has to change is what they came for.
+        """
+        entry = self._get_reconfigure_entry()
+        self._source_key = entry.data.get(CONF_SOURCE)
+        self._api_key = entry.data.get(CONF_API_KEY, "")
+        self._notification_api_key = entry.options.get(
+            CONF_NOTIFICATION_API_KEY
+        ) or entry.data.get(CONF_NOTIFICATION_API_KEY)
+        return await self.async_step_user()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -85,15 +116,19 @@ class GribOverlayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         lang = labels.language(self.hass)
         schema = vol.Schema(
             {
-                vol.Required(CONF_SOURCE, default="knmi"): vol.In(
+                vol.Required(CONF_SOURCE, default=self._source_key or "knmi"): vol.In(
                     {
                         key: labels.source_name(lang, cls.name)
                         for key, cls in SOURCE_REGISTRY.items()
                     }
                 ),
                 # Optional: KNMI needs an Open Data key; DWD Open Data does not.
-                vol.Optional(CONF_API_KEY, default=""): str,
-                vol.Optional(CONF_NOTIFICATION_API_KEY): str,
+                vol.Optional(CONF_API_KEY, default=self._api_key or ""): str,
+                # suggested_value, not default: an emptied field has to clear.
+                vol.Optional(
+                    CONF_NOTIFICATION_API_KEY,
+                    description={"suggested_value": self._notification_api_key or ""},
+                ): str,
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -106,16 +141,34 @@ class GribOverlayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             dataset_key = user_input[CONF_DATASET]
             self._dataset = next(d for d in self._datasets if d.key == dataset_key)
-            await self.async_set_unique_id(f"{self._source_key}:{dataset_key}")
-            self._abort_if_unique_id_configured()
+            if self._reconfiguring:
+                # The identity may change here on purpose, so the clash check
+                # and the new unique id both wait for the end of the flow.
+                if (clash := self._entry_using(dataset_key)) is not None:
+                    return self.async_abort(
+                        reason="dataset_already_configured",
+                        description_placeholders={"entry": clash.title},
+                    )
+            else:
+                await self.async_set_unique_id(f"{self._source_key}:{dataset_key}")
+                self._abort_if_unique_id_configured()
             return await self.async_step_parameters()
 
         # Dataset/parameter names come from the provider at runtime, so Home
         # Assistant's translation files can't reach them -- translate here.
         lang = labels.language(self.hass)
+        offered = {d.key for d in self._datasets}
+        current = (
+            self._get_reconfigure_entry().data.get(CONF_DATASET)
+            if self._reconfiguring
+            else None
+        )
         schema = vol.Schema(
             {
-                vol.Required(CONF_DATASET, default=self._datasets[0].key): vol.In(
+                vol.Required(
+                    CONF_DATASET,
+                    default=current if current in offered else self._datasets[0].key,
+                ): vol.In(
                     {d.key: labels.dataset_name(lang, d) for d in self._datasets}
                 ),
             }
@@ -144,13 +197,21 @@ class GribOverlayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if self._notification_api_key:
                     data[CONF_NOTIFICATION_API_KEY] = self._notification_api_key
                 title = labels.dataset_name(labels.language(self.hass), self._dataset)
+                if self._reconfiguring:
+                    return await self._async_finish_reconfigure(data, title)
                 return self.async_create_entry(title=title, data=data)
 
         all_keys = [p.key for p in self._dataset.parameters]
+        # Reconfiguring keeps what is already on, minus anything the chosen
+        # dataset does not have; a dataset with no overlap at all starts whole.
+        default_keys = all_keys
+        if self._reconfiguring:
+            enabled = enabled_parameter_keys(self._get_reconfigure_entry())
+            default_keys = [key for key in all_keys if key in enabled] or all_keys
         lang = labels.language(self.hass)
         schema = vol.Schema(
             {
-                vol.Required(CONF_PARAMETERS, default=all_keys): cv.multi_select(
+                vol.Required(CONF_PARAMETERS, default=default_keys): cv.multi_select(
                     {
                         p.key: f"{labels.parameter_name(lang, p)} ({p.unit})"
                         for p in self._dataset.parameters
@@ -160,6 +221,66 @@ class GribOverlayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(
             step_id="parameters", data_schema=schema, errors=errors
+        )
+
+    # -- reconfigure plumbing ---------------------------------------------------
+
+    @callback
+    def _entry_using(self, dataset_key: str) -> ConfigEntry | None:
+        """Another entry already set up for this source and dataset, if any."""
+        entry = self._get_reconfigure_entry()
+        other = self.hass.config_entries.async_entry_for_domain_unique_id(
+            DOMAIN, f"{self._source_key}:{dataset_key}"
+        )
+        return other if other is not None and other.entry_id != entry.entry_id else None
+
+    async def _async_finish_reconfigure(
+        self, data: dict[str, Any], title: str
+    ) -> ConfigFlowResult:
+        """Write the new choices to the existing entry and reload it.
+
+        Three things have to be put right beyond the data itself, because all
+        three are keyed to the dataset that is being left behind.
+        """
+        assert self._dataset is not None
+        entry = self._get_reconfigure_entry()
+        options = dict(entry.options)
+        changed_dataset = entry.data.get(CONF_DATASET) != self._dataset.key
+
+        # 1. The options' copy of the parameters wins over the data's (see
+        #    enabled_parameter_keys), so a stale copy would quietly override the
+        #    choice just made.
+        options[CONF_PARAMETERS] = list(data[CONF_PARAMETERS])
+
+        # 2. A horizon from a longer dataset would leave the options form unable
+        #    to reopen: a voluptuous default outside its own Range refuses to
+        #    submit. Clamp it to what the new dataset reaches.
+        horizon = float(
+            options.get(CONF_FORECAST_HORIZON_HOURS, DEFAULT_FORECAST_HORIZON_HOURS)
+        )
+        if horizon > self._dataset.forecast_horizon_hours:
+            options[CONF_FORECAST_HORIZON_HOURS] = self._dataset.forecast_horizon_hours
+
+        # 3. The rendered cache on disk belongs to the old dataset. Its manifests
+        #    now carry the dataset key, so a leftover run cannot be read back
+        #    under the new one -- but it would still sit there taking up the
+        #    retention slots, so it goes.
+        if changed_dataset:
+            configured = options.get(CONF_STORAGE_PATH) or entry.data.get(
+                CONF_STORAGE_PATH
+            )
+            await self.hass.async_add_executor_job(
+                storage_paths.drop_entry_dirs,
+                storage_paths.entry_dir(configured, entry.entry_id),
+            )
+
+        return self.async_update_reload_and_abort(
+            entry,
+            unique_id=f"{self._source_key}:{self._dataset.key}",
+            title=title,
+            data=data,
+            options=options,
+            reason="reconfigured" if changed_dataset else "reconfigure_successful",
         )
 
     @staticmethod

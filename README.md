@@ -304,10 +304,12 @@ wind_unit: kn
 > structuur. Zie [Bekende beperkingen](#bekende-beperkingen).
 >
 > Had je een ICON-D2-bron ingesteld, dan meldt Home Assistant dat onder
-> *Instellingen → Reparaties*. Het dichtstbijzijnde alternatief is
-> `harmonie_arome_cy43_p1` boven Nederland, of `gfs` als je verder vooruit wilt
-> kijken. De golfmodellen EWAM en GWAM staan nog op hun oude pad en werken
-> gewoon.
+> *Instellingen → Reparaties*. Zet die bron met **Herconfigureren** om naar een
+> andere dataset — `harmonie_arome_cy43_p1` boven Nederland, of `gfs` als je
+> verder vooruit wilt kijken — dan houd je de bron met zijn sensoren en hun
+> geschiedenis. Zie
+> [Een bron naar een andere dataset omzetten](#een-bron-naar-een-andere-dataset-omzetten).
+> De golfmodellen EWAM en GWAM staan nog op hun oude pad en werken gewoon.
 
 ```yaml
 type: custom:grib-overlay-card
@@ -512,6 +514,33 @@ Een handmatige installatie krijgt geen updates; die herhaal je zelf.
    EWAM 78, de DMI-modellen 120–132, GWAM 174 en GFS 384), het aantal
    bewaarde forecast-runs (default 2), het poll-interval (default 30 minuten) en
    **eigen kleurschalen per parameter** (zie hieronder) aan.
+
+### Een bron naar een andere dataset omzetten
+
+De dataset zit in de basisgegevens van een bron, niet in de opties, en is dus
+niet te wijzigen onder **Configureren**. Daarvoor is **Herconfigureren**: in het
+menu met de drie puntjes naast de bron, onder Apparaten & diensten. Je loopt
+dezelfde drie stappen als bij het toevoegen — bron, dataset, parameters — maar
+alles staat al ingevuld op wat de bron nu gebruikt.
+
+Dat is wat anders dan verwijderen en opnieuw toevoegen. Bij herconfigureren
+houdt de bron zijn interne id, en daarmee:
+
+- het apparaat en de vier sensoren, met hun **geschiedenis en statistieken**;
+- elke automatisering die op die sensoren staat;
+- elke card die de bron met `entry_id` heeft vastgezet (in plaats van met
+  `dataset`).
+
+Wat er wél verandert als je een andere dataset kiest: de bewaarde beelden van de
+vorige dataset worden weggegooid (het zijn beelden van een ander model), een
+horizon die verder reikt dan de nieuwe dataset wordt teruggezet naar wat die
+haalt, en de parameterkeuze begint op wat er aan stond, minus wat de nieuwe
+dataset niet heeft. Verander je alleen de parameters en niet de dataset, dan
+blijft de cache staan — een KNMI-run opnieuw ophalen voor één vinkje zou bijna
+een gigabyte kosten.
+
+Een dataset die al door een andere bron wordt gebruikt, wordt geweigerd: elke
+dataset wordt één keer ingesteld.
 
 ### Eigen kleurschalen
 
@@ -1641,8 +1670,10 @@ Extra's:
   icosaëdrische rooster (GRIB2-gridtemplate 101) met CCSDS/AEC-compressie
   (packingtemplate 42). Elk van die twee alleen al valt buiten wat de eigen
   decoder kan, en een lat-lon-variant staat er niet. Een bestaande ICON-D2-bron
-  meldt zichzelf onder *Instellingen → Reparaties*; `harmonie_arome_cy43_p1` of
-  `gfs` zijn de alternatieven. EWAM en GWAM zijn niet verhuisd.
+  meldt zichzelf onder *Instellingen → Reparaties* en is met
+  **Herconfigureren** om te zetten naar `harmonie_arome_cy43_p1` of `gfs`,
+  zonder de bron en zijn geschiedenis kwijt te raken. EWAM en GWAM zijn niet
+  verhuisd.
 - De integratie pakt een DWD-run pas op als die compleet op de server staat
   (EWAM doet er ~35 minuten over om te publiceren). Zet alleen de parameters aan
   die je gebruikt, of verhoog het poll-interval.
@@ -2068,9 +2099,12 @@ wind_unit: kn
 > [Known limitations](#known-limitations).
 >
 > If you had an ICON-D2 source configured, Home Assistant says so under
-> *Settings → Repairs*. The closest alternative is `harmonie_arome_cy43_p1` over
-> the Netherlands, or `gfs` if you want to look further ahead. The EWAM and GWAM
-> wave models are still on their old path and keep working.
+> *Settings → Repairs*. Use **Reconfigure** to point that source at another
+> dataset — `harmonie_arome_cy43_p1` over the Netherlands, or `gfs` to look
+> further ahead — and you keep the source along with its sensors and their
+> history. See
+> [Pointing a source at another dataset](#pointing-a-source-at-another-dataset).
+> The EWAM and GWAM wave models are still on their old path and keep working.
 
 ```yaml
 type: custom:grib-overlay-card
@@ -2267,6 +2301,31 @@ A manual installation gets no updates; you repeat it yourself.
    HARMONIE 60 hours, EWAM 78, the DMI models 120–132, GWAM 174 and GFS 384),
    the number of forecast runs to keep (default 2), the polling interval (default
    30 minutes) and **custom colour scales per parameter** (see below).
+
+### Pointing a source at another dataset
+
+The dataset lives in a source's base data rather than its options, so it cannot
+be changed under **Configure**. **Reconfigure** is for that: the three-dot menu
+next to the source, under Devices & services. It walks the same three steps as
+adding one — source, dataset, parameters — with everything already filled in
+with what the source uses now.
+
+This is not the same as deleting it and adding a new one. Reconfiguring keeps
+the source's internal id, and with it:
+
+- the device and its four sensors, including their **history and statistics**;
+- every automation built on those sensors;
+- every card that pinned the source by `entry_id` (rather than by `dataset`).
+
+What does change when you pick another dataset: the cached images of the
+previous one are removed (they are pictures of a different model), a horizon
+reaching further than the new dataset reaches is brought back to what it can
+do, and the parameter selection starts from what was on, minus whatever the new
+dataset does not have. Change only the parameters and not the dataset, and the
+cache stays — re-fetching a KNMI run over one checkbox would cost most of a
+gigabyte.
+
+A dataset another source already uses is refused: each dataset is set up once.
 
 ### Custom colour scales
 
@@ -3380,8 +3439,9 @@ Also:
   grid (GRIB2 grid definition template 101) with CCSDS/AEC compression (data
   representation template 42). Either of those alone is outside what the bundled
   decoder can do, and no lat/lon variant is published. An existing ICON-D2
-  source reports itself under *Settings → Repairs*; `harmonie_arome_cy43_p1` or
-  `gfs` are the alternatives. EWAM and GWAM did not move.
+  source reports itself under *Settings → Repairs* and can be pointed at
+  `harmonie_arome_cy43_p1` or `gfs` with **Reconfigure**, without losing the
+  source or its history. EWAM and GWAM did not move.
 - The integration only picks a DWD run up once it is complete on the server
   (EWAM takes ~35 minutes to publish one). Switch on only the parameters you
   use, or raise the polling interval.

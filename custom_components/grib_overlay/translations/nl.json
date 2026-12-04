@@ -33,7 +33,9 @@
       "no_parameters_selected": "Selecteer minstens één parameter."
     },
     "abort": {
-      "already_configured": "Deze combinatie van bron en dataset is al geconfigureerd."
+      "already_configured": "Deze combinatie van bron en dataset is al geconfigureerd.",
+      "dataset_already_configured": "Een andere bron, {entry}, gebruikt die dataset al. Elke dataset wordt één keer ingesteld; kies een andere.",
+      "reconfigured": "Gelukt. De bewaarde beelden van de vorige dataset zijn verwijderd; de eerste run van de nieuwe wordt op de achtergrond gedownload."
     }
   },
   "options": {
@@ -90,7 +92,7 @@
   "issues": {
     "dataset_retired": {
       "title": "{entry}: de dataset bestaat niet meer",
-      "description": "{source} publiceert **{dataset}** niet meer. Deze bron werkt daarmee niet meer bij, en de cards ervan blijven de laatste run tonen.\n\n{reason}\n\nDe dataset van een bestaande bron is niet te wijzigen: verwijder deze onder Instellingen > Apparaten & diensten en voeg een nieuwe toe voor de dataset die je wilt. Deze melding verdwijnt zodra de bron weg is."
+      "description": "{source} publiceert **{dataset}** niet meer. Deze bron werkt daarmee niet meer bij, en de cards ervan blijven de laatste run tonen.\n\n{reason}\n\nOm het op te lossen: ga naar **Instellingen > Apparaten & diensten > GRIB Weather Overlay**, open het menu met de drie puntjes naast deze bron en kies **Herconfigureren**. Kies je daar een andere dataset, dan houd je deze bron, zijn sensoren met hun geschiedenis, en elke card die er met `entry_id` naar wijst. Deze melding verdwijnt zodra de bron een dataset heeft die werkt."
     }
   }
 }

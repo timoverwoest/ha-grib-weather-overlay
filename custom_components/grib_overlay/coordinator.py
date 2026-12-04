@@ -1206,6 +1206,12 @@ class GribOverlayCoordinator(DataUpdateCoordinator[dict]):
         manifest = {
             "manifest_version": self.MANIFEST_VERSION,
             "color_scales": self._color_scales_signature(),
+            # Which dataset these PNGs are of. An entry can be re-pointed at
+            # another dataset (config_flow.async_step_reconfigure) while its
+            # cache directory, named after the entry id, stays put -- and the
+            # rest of this manifest would validate happily, so the card would
+            # show the old model's images under the new model's name.
+            "dataset": self.entry.data.get(CONF_DATASET),
             "run_filename": run_filename,
             "horizon_hours": horizon_hours,
             # Parameters that were asked for but yielded nothing in this run.
@@ -1282,6 +1288,16 @@ class GribOverlayCoordinator(DataUpdateCoordinator[dict]):
             # A changed custom colour scale means the cached PNGs are stale ->
             # skip so the run is re-rendered with the new colours.
             if manifest.get("color_scales", "") != self._color_scales_signature():
+                continue
+            # A run of another dataset, left behind when this entry was
+            # re-pointed. The reconfigure clears the directory, so this only
+            # catches what a read-only or disconnected cache kept; `None` is a
+            # manifest from before 0.50.0, which predates re-pointing and is
+            # therefore this entry's own.
+            cached_dataset = manifest.get("dataset")
+            if cached_dataset is not None and cached_dataset != self.entry.data.get(
+                CONF_DATASET
+            ):
                 continue
             # A parameter switched on since this run was rendered isn't in it ->
             # skip so the run is processed again, now including that parameter.
