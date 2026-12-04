@@ -425,3 +425,48 @@ async def test_a_manifest_from_before_this_version_is_still_read(
     run, frames = coordinator._load_cached_frames()
     assert run == "2026120400"
     assert list(frames) == ["wind_10m"]
+
+
+async def test_the_withdrawn_icon_d2_entry_can_be_rescued(
+    hass: HomeAssistant, knmi_listing, tmp_path: Path
+) -> None:
+    """The case this was built for, end to end.
+
+    A DWD ICON-D2 source as it stood when DWD withdrew the dataset, pointed at
+    KNMI HARMONIE instead. CAPE is not a HARMONIE parameter, so it falls out of
+    the selection; the entry, its sensors and their history stay.
+    """
+    entry = _entry(
+        hass,
+        data={
+            CONF_PARAMETERS: ["wind_10m", "temperature_2m", "precipitation", "cape"],
+        },
+        options={CONF_STORAGE_PATH: str(tmp_path)},
+    )
+    entry_id = entry.entry_id
+    stale = tmp_path / entry_id / "2026120306"
+    stale.mkdir(parents=True)
+    (stale / "cape_20261203T0600.png").write_bytes(b"icon-d2 image")
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SOURCE: "knmi", CONF_API_KEY: "knmi-key"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DATASET: "harmonie_arome_cy43_p1"}
+    )
+    offered = _defaults(result)[CONF_PARAMETERS]
+    assert "cape" not in offered
+    assert set(offered) >= {"wind_10m", "temperature_2m", "precipitation"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PARAMETERS: offered}
+    )
+
+    assert result["reason"] == "reconfigured"
+    assert entry.entry_id == entry_id
+    assert entry.data[CONF_DATASET] == "harmonie_arome_cy43_p1"
+    assert entry.data[CONF_API_KEY] == "knmi-key"
+    assert entry.unique_id == "knmi:harmonie_arome_cy43_p1"
+    assert "cape" not in entry.options[CONF_PARAMETERS]
+    assert not stale.exists()
