@@ -2,7 +2,12 @@ numpy>=1.26.0
 paho-mqtt>=2.0.0
 Pillow>=10.0.0
 aiohttp
-homeassistant
+# Brings its own exact `homeassistant==` pin: the plugin is built against one
+# core release at a time. Do NOT also list `homeassistant` here. Doing so held
+# until 2026-12-03, when core 2026.12 appeared before the matching plugin: pip
+# could not satisfy both, backtracked to plugin 0.2.1 (which pins no core at
+# all, and pytest 6.2.2, which does not run on Python 3.14) and the Tests job
+# died on `ast.Str` rather than on anything in this repo.
 pytest-homeassistant-custom-component
 # The manifest depends on frontend, which Home Assistant only sets up with the
 # built frontend installed; pytest-homeassistant-custom-component leaves it out.
