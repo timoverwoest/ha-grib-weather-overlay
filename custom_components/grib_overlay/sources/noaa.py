@@ -1,7 +1,7 @@
 """NOAA GRIB source: the GFS weather model and the GFS-Wave wave model.
 
-GFS is the long-range half of this integration: where HARMONIE, ICON-D2 and
-EWAM stop after two or three days, GFS runs to +384 hours. That reach is the
+GFS is the long-range half of this integration: where HARMONIE and EWAM stop
+after two or three days, GFS runs to +384 hours. That reach is the
 whole point of having it next to the high-resolution models, not a replacement
 for them -- at 0.25 degrees it is far coarser over the coast.
 
@@ -126,7 +126,7 @@ class _Field:
     levels: tuple[str, ...] = ()  # NOMADS lev_ names; empty means all_lev=on
 
 
-# The keys deliberately match HARMONIE's, ICON-D2's and EWAM's, so the
+# The keys deliberately match HARMONIE's and EWAM's, so the
 # comparison view lines the models up parameter by parameter.
 _GFS_FIELDS: tuple[_Field, ...] = (
     _Field(
@@ -424,7 +424,7 @@ KNOWN_DATASETS: tuple[GribDatasetInfo, ...] = (
         description=(
             "NOAA GFS: elk uur een voorspelling tot +120 uur en daarna elke 3 uur "
             "tot +384 uur, vier runs per dag. Grof (~25 km) vergeleken met "
-            "HARMONIE of ICON-D2, maar het enige model hier dat verder dan een "
+            "HARMONIE, maar het enige model hier dat verder dan een "
             "paar dagen kijkt. Het gebied is vast: Biskaje en Ierland tot "
             "IJsland, Noorwegen en de Oostzee. Via NOMADS, geen sleutel nodig."
         ),

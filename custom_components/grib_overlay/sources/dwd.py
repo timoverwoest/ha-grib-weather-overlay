@@ -1,4 +1,4 @@
-"""DWD Open Data GRIB source: the EWAM/GWAM wave models and ICON-D2.
+"""DWD Open Data GRIB source: the EWAM and GWAM wave models.
 
 Unlike KNMI (one ~GB .tar per run), DWD's Open Data server publishes one small
 GRIB2 file per parameter per lead time under an Apache-style directory index,
@@ -6,10 +6,17 @@ freely and without an API key. This source lists the latest run and downloads
 the individual ``.grib2.bz2`` files (bunzip2'd in-process) for the coordinator's
 per-file path (``provides_archive = False``).
 
-Decoding is handled by the in-tree pure-Python GRIB2 decoder (grib2.py): EWAM
-and ICON-D2's regular lat/lon files use simple grid-point packing, so no
-eccodes/libaec/openjpeg binary is needed. (ICON-EU, by contrast, is CCSDS
-packed -- which is why it is not offered here.)
+Decoding is handled by the in-tree pure-Python GRIB2 decoder (grib2.py): the
+wave models use a regular lat/lon grid with simple grid-point packing, so no
+eccodes/libaec/openjpeg binary is needed.
+
+**ICON-D2 was offered here until 0.48.5 and is gone.** On 3 December 2026 DWD
+replaced ``/weather/nwp/icon-d2/grib/`` with ``/weather/nwp/v1/m/icon-d2/p/``,
+and the files behind it are a different product: grid definition template 101
+(the native icosahedral grid, not a regular lat/lon one) packed with template
+42 (CCSDS/AEC). Either alone puts them out of reach of the decoder here, and
+the new tree offers no lat/lon variant -- the same wall that keeps ICON-EU and
+ECMWF IFS out. See ``retired_datasets`` below.
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ from datetime import UTC, datetime
 import functools
 from pathlib import Path
 import re
+from typing import ClassVar
 
 import aiohttp
 
@@ -35,10 +43,9 @@ from .base import (
 
 _EWAM_BASE = "https://opendata.dwd.de/weather/maritime/wave_models/ewam/grib"
 _GWAM_BASE = "https://opendata.dwd.de/weather/maritime/wave_models/gwam/grib"
-_ICON_D2_BASE = "https://opendata.dwd.de/weather/nwp/icon-d2/grib"
 
-# Parallel downloads per run. ICON-D2 is a few hundred ~1 MB files; a handful at
-# a time keeps a run to a minute or two without hammering the server.
+# Parallel downloads per run. A wave run is a few hundred small files; a handful
+# at a time keeps it to a minute or two without hammering the server.
 _DOWNLOAD_CONCURRENCY = 4
 
 _WAVE = {"discipline": 10, "parameterCategory": 0}
@@ -202,126 +209,6 @@ def _met(category: int, number: int) -> dict:
     return {"discipline": 0, "parameterCategory": category, "parameterNumber": number}
 
 
-# ICON-D2 near-surface parameters. The keys deliberately match KNMI HARMONIE's,
-# so the comparison views line the two models up parameter by parameter.
-# Codes verified against real regular-lat-lon files.
-_ICON_D2_PARAMETERS: tuple[GribParameter, ...] = (
-    GribParameter(
-        key="wind_10m",
-        name="Wind (10m)",
-        unit="m/s",
-        kind="vector",
-        grib_filter_u=_met(2, 2),
-        grib_filter_v=_met(2, 3),
-        colormap="wind",
-        value_range=(0, 25),
-    ),
-    # ICON publishes the gust as a speed (the maximum over the past hour), not
-    # as u/v like HARMONIE -- so a scalar, without its own direction.
-    GribParameter(
-        key="wind_gust_10m",
-        name="Windstoten (10m)",
-        unit="m/s",
-        grib_filter=_met(2, 22),
-        colormap="wind",
-        value_range=(0, 35),
-    ),
-    GribParameter(
-        key="temperature_2m",
-        name="Temperatuur (2m)",
-        unit="°C",
-        grib_filter=_met(0, 0),
-        offset=-273.15,  # Kelvin -> Celsius
-        colormap="temperature",
-        value_range=(-10, 35),
-    ),
-    GribParameter(
-        key="dewpoint_2m",
-        name="Dauwpunt (2m)",
-        unit="°C",
-        grib_filter=_met(0, 6),
-        offset=-273.15,
-        colormap="temperature",
-        value_range=(-15, 25),
-    ),
-    GribParameter(
-        key="humidity_2m",
-        name="Relatieve luchtvochtigheid (2m)",
-        unit="%",
-        grib_filter=_met(1, 1),  # already a percentage (KNMI's is a fraction)
-        colormap="humidity",
-        value_range=(0, 100),
-    ),
-    # tot_prec is the total since the run started; the coordinator turns it into
-    # the amount per hour, which is what KNMI delivers and the card expects.
-    GribParameter(
-        key="precipitation",
-        name="Neerslag",
-        unit="mm",
-        grib_filter=_met(1, 52),
-        colormap="precipitation",
-        value_range=(0, 20),
-        accumulated=True,
-    ),
-    GribParameter(
-        key="pressure_msl",
-        name="Luchtdruk (zeeniveau)",
-        unit="hPa",
-        grib_filter=_met(3, 1),
-        scale=0.01,  # Pa -> hPa
-        colormap="pressure",
-        value_range=(980, 1040),
-    ),
-    GribParameter(
-        key="visibility",
-        name="Zicht",
-        unit="km",
-        grib_filter=_met(19, 0),
-        scale=0.001,  # m -> km
-        colormap="visibility",
-        value_range=(0, 50),
-    ),
-    GribParameter(
-        key="cloud_cover",
-        name="Bewolking",
-        unit="%",
-        grib_filter=_met(6, 1),
-        colormap="cloud",
-        value_range=(0, 100),
-    ),
-    GribParameter(
-        key="cape",
-        name="CAPE (onweersenergie)",
-        unit="J/kg",
-        grib_filter=_met(7, 6),
-        colormap="cape",
-        value_range=(0, 2000),
-    ),
-)
-
-# key -> DWD Open Data sub-directories. Wind needs two files (u and v), which
-# the download joins into one GRIB file so it decodes like HARMONIE's.
-_ICON_D2_DIRS: dict[str, tuple[str, ...]] = {
-    "wind_10m": ("u_10m", "v_10m"),
-    "wind_gust_10m": ("vmax_10m",),
-    "temperature_2m": ("t_2m",),
-    "dewpoint_2m": ("td_2m",),
-    "humidity_2m": ("relhum_2m",),
-    "precipitation": ("tot_prec",),
-    "pressure_msl": ("pmsl",),
-    "visibility": ("vis",),
-    "cloud_cover": ("clct",),
-    "cape": ("cape_ml",),
-}
-
-# ICON-D2 runs every three hours, each to +48 h. The server keeps one run per
-# hour-of-day directory and overwrites it step by step while the next run is
-# published (~40-80 minutes after the run time), so the same directory briefly
-# holds two runs.
-_ICON_D2_RUN_HOURS = ("00", "03", "06", "09", "12", "15", "18", "21")
-_ICON_D2_LAST_STEP = 48
-_ICON_D2_PROBE_DIR = "t_2m"
-
 KNOWN_DATASETS: tuple[GribDatasetInfo, ...] = (
     GribDatasetInfo(
         key="ewam",
@@ -357,22 +244,6 @@ KNOWN_DATASETS: tuple[GribDatasetInfo, ...] = (
         parameters=_WAVE_PARAMETERS,
         crop=_GWAM_WINDOW,
     ),
-    GribDatasetInfo(
-        key="icon_d2",
-        name="DWD ICON-D2 - weermodel 2,2 km (Duitsland, Benelux, zuidelijke Noordzee)",
-        version="1.0",
-        description=(
-            "DWD ICON-D2: uurlijkse voorspelling op ~2,2 km (regulier lat-lon grid, "
-            "0,02°) voor Midden-Europa inclusief heel Nederland en de zuidelijke "
-            "Noordzee. Elke 3 uur een nieuwe run, tot +48 uur. GRIB2, open data, "
-            "geen sleutel nodig."
-        ),
-        grid_type="regular_latlon",
-        bounds=(43.18, -3.94, 58.08, 20.34),
-        output_frequency_hours=1,
-        forecast_horizon_hours=_ICON_D2_LAST_STEP,
-        parameters=_ICON_D2_PARAMETERS,
-    ),
 )
 
 
@@ -381,15 +252,6 @@ def _wave_file_re(prefix: str) -> re.Pattern:
     # EWAM_SWH_2026072200_003.grib2.bz2 -> (filename, run YYYYMMDDHH, step hours)
     return re.compile(
         rf'href="({re.escape(prefix)}_[A-Z0-9]+_(\d{{10}})_(\d{{3}})\.grib2\.bz2)"'
-    )
-
-
-def _icon_d2_file_re(dwd_dir: str) -> re.Pattern:
-    # icon-d2_germany_regular-lat-lon_single-level_2026091600_003_2d_t_2m.grib2.bz2
-    return re.compile(
-        r'href="(icon-d2_germany_regular-lat-lon_single-level_(\d{10})_(\d{3})_2d_'
-        + re.escape(dwd_dir)
-        + r'\.grib2\.bz2)"'
     )
 
 
@@ -408,12 +270,27 @@ def _require_steps(run: str, dwd_dir: str, steps: dict, wanted: list[int]) -> No
 
 
 class DwdSource(GribSource):
-    """GribSource for DWD Open Data (opendata.dwd.de): EWAM/GWAM waves and ICON-D2."""
+    """GribSource for DWD Open Data (opendata.dwd.de): the EWAM and GWAM waves."""
 
     key = "dwd"
     name = "DWD Open Data"
     supports_push_notifications = False
     provides_archive = False
+
+    # DWD moved ICON-D2 to /weather/nwp/v1/m/icon-d2/ on 3 December 2026 and in
+    # doing so changed the product: an icosahedral grid (GRIB2 grid template
+    # 101) packed with CCSDS/AEC (template 42), with no regular lat/lon variant
+    # published anywhere in the new tree. The pure-Python decoder reads neither,
+    # so there is nothing to point a new path at.
+    retired_datasets: ClassVar[dict[str, str]] = {
+        "icon_d2": (
+            "DWD withdrew ICON-D2's regular lat/lon files on 3 December 2026. What "
+            "it publishes now is on the model's own icosahedral grid and CCSDS "
+            "compressed, which this integration cannot read without an eccodes "
+            "binary. The closest replacements are harmonie_arome_cy43_p1 over the "
+            "Netherlands, or gfs for a longer reach."
+        )
+    }
 
     def __init__(
         self,
@@ -488,70 +365,6 @@ class DwdSource(GribSource):
             loop,
         )
 
-    # -- ICON-D2 ----------------------------------------------------------------
-
-    async def _icon_d2_steps(self, hh: str, dwd_dir: str) -> dict[str, dict[int, str]]:
-        """Map run id -> {step: filename} for one run-hour directory."""
-        html = await self._list_dir(f"{_ICON_D2_BASE}/{hh}/{dwd_dir}/")
-        runs: dict[str, dict[int, str]] = {}
-        for filename, run, step in _icon_d2_file_re(dwd_dir).findall(html):
-            runs.setdefault(run, {})[int(step)] = filename
-        return runs
-
-    async def _icon_d2_latest_complete_run(self) -> str | None:
-        """The newest run whose last lead time is on the server.
-
-        A run that is still being published must not be picked up: the
-        coordinator processes a run once, so a half-published run would stay
-        half-empty until the next one.
-        """
-        listings = await asyncio.gather(
-            *(self._icon_d2_steps(hh, _ICON_D2_PROBE_DIR) for hh in _ICON_D2_RUN_HOURS)
-        )
-        complete = [
-            run
-            for runs in listings
-            for run, steps in runs.items()
-            if _ICON_D2_LAST_STEP in steps
-        ]
-        return max(complete) if complete else None
-
-    async def _download_icon_d2_run(
-        self,
-        run_id: str,
-        run_dir: Path,
-        param_keys: list[str],
-        horizon_hours: float,
-        loop,
-    ) -> list[Path]:
-        hh = run_id[8:10]
-        wanted_steps = [s for s in range(_ICON_D2_LAST_STEP + 1) if s <= horizon_hours]
-        keys = [k for k in param_keys if k in _ICON_D2_DIRS]
-        dirs = sorted({d for k in keys for d in _ICON_D2_DIRS[k]})
-        # List everything first: only start downloading once every file we need
-        # is there, so a run caught mid-publication fails cleanly (and is retried
-        # at the next poll) instead of leaving gaps.
-        listings = await asyncio.gather(*(self._icon_d2_steps(hh, d) for d in dirs))
-        available = {
-            d: runs.get(run_id, {}) for d, runs in zip(dirs, listings, strict=True)
-        }
-        for dwd_dir, steps in available.items():
-            _require_steps(f"ICON-D2 run {run_id}", dwd_dir, steps, wanted_steps)
-        return await self._fetch_all(
-            [
-                (
-                    [
-                        f"{_ICON_D2_BASE}/{hh}/{d}/{available[d][s]}"
-                        for d in _ICON_D2_DIRS[k]
-                    ],
-                    run_dir / f"{k}_{s:03d}.grib2",
-                )
-                for k in keys
-                for s in wanted_steps
-            ],
-            loop,
-        )
-
     async def _fetch_all(self, jobs: list[tuple[list[str], Path]], loop) -> list[Path]:
         """Download ``(urls, dest)`` jobs a few at a time; return the paths in job order.
 
@@ -586,20 +399,17 @@ class DwdSource(GribSource):
         sorting: str = "desc",
     ) -> list[GribFileInfo]:
         """The newest run whose last lead time is on the mirror."""
-        if dataset.key == "icon_d2":
-            latest = await self._icon_d2_latest_complete_run()
-        else:
-            model = _WAVE_MODELS[dataset.key]
-            # swh is always present; probe with it. Only a run whose last lead time
-            # is out counts: DWD publishes over ~35 minutes, and a run picked up
-            # halfway would stay that way until the next one, 12 hours later.
-            runs = await self._runs_for(model, "swh")
-            complete = [
-                run
-                for run, entries in runs.items()
-                if any(step == model.last_step for step, _, _ in entries)
-            ]
-            latest = max(complete) if complete else None
+        model = _WAVE_MODELS[dataset.key]
+        # swh is always present; probe with it. Only a run whose last lead time
+        # is out counts: DWD publishes over ~35 minutes, and a run picked up
+        # halfway would stay that way until the next one, 12 hours later.
+        runs = await self._runs_for(model, "swh")
+        complete = [
+            run
+            for run, entries in runs.items()
+            if any(step == model.last_step for step, _, _ in entries)
+        ]
+        latest = max(complete) if complete else None
         if latest is None:
             return []
         run_dt = datetime.strptime(latest, "%Y%m%d%H").replace(tzinfo=UTC)
@@ -624,10 +434,6 @@ class DwdSource(GribSource):
         await loop.run_in_executor(
             None, functools.partial(run_dir.mkdir, parents=True, exist_ok=True)
         )
-        if dataset.key == "icon_d2":
-            return await self._download_icon_d2_run(
-                run_id, run_dir, param_keys, horizon_hours, loop
-            )
         return await self._download_wave_run(
             _WAVE_MODELS[dataset.key], run_id, run_dir, param_keys, horizon_hours, loop
         )

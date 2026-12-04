@@ -86,5 +86,11 @@
         "name": "Cache size"
       }
     }
+  },
+  "issues": {
+    "dataset_retired": {
+      "title": "{entry}: the dataset is no longer available",
+      "description": "{source} no longer publishes **{dataset}**, so this source will never update again and the cards for it keep showing its last run.\n\n{reason}\n\nThe dataset of an existing entry cannot be changed, so remove this one under Settings > Devices & services and add a new entry for the dataset you want. This message disappears once the entry is gone."
+    }
   }
 }

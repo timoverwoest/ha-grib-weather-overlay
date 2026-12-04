@@ -54,7 +54,6 @@ DATASET_NAMES_EN: dict[str, str] = {
     "harmonie_arome_cy43_p1": "HARMONIE-AROME Cy43 - Netherlands, near-surface parameters",
     "harmonie_arome_cy43_p3": "HARMONIE-AROME Cy43 - Europe (DINI), near-surface parameters",
     "ewam": "DWD EWAM - European waves (North Sea, Atlantic Ocean, Mediterranean)",
-    "icon_d2": "DWD ICON-D2 - weather model 2.2 km (Germany, Benelux, southern North Sea)",
     "gwam": "DWD GWAM - global waves (Atlantic approaches, to +174 h)",
     "gfs": "NOAA GFS - global model 0.25° (to +384 h)",
     "gfs_wave": "NOAA GFS-Wave - global waves 0.25° (to +384 h)",

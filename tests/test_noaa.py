@@ -306,10 +306,13 @@ def test_the_wave_keys_are_the_shared_ones() -> None:
 
 
 def test_the_weather_keys_match_the_high_resolution_models() -> None:
-    from custom_components.grib_overlay.sources.dwd import KNOWN_DATASETS as DWD
+    """The comparison view lines models up by key, so the long-range model has
+    to speak the vocabulary of the fine-grained one it is compared against.
+    """
+    from custom_components.grib_overlay.sources.knmi import KNOWN_DATASETS as KNMI
 
-    icon = next(d for d in DWD if d.key == "icon_d2")
-    assert {p.key for p in icon.parameters} <= {p.key for p in GFS.parameters}
+    harmonie = next(d for d in KNMI if d.key == "harmonie_arome_cy43_p1")
+    assert {p.key for p in harmonie.parameters} <= {p.key for p in GFS.parameters}
 
 
 def _freeze(monkeypatch, now: datetime) -> None:

@@ -8,10 +8,10 @@ from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
@@ -81,6 +81,16 @@ async def async_unload_entry(
     """Unload one grib_overlay config entry."""
     await entry.runtime_data.source.async_stop_notifications()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Clear the repair that asked for this entry to be removed.
+
+    The only repair this integration raises says "remove this entry, its
+    dataset is gone" (see coordinator._dataset_gone). Removing the entry is
+    the fix, so the card must not outlive it.
+    """
+    ir.async_delete_issue(hass, DOMAIN, f"dataset_retired_{entry.entry_id}")
 
 
 async def _async_reload_entry(

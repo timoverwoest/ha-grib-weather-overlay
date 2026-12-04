@@ -1,9 +1,11 @@
 """Parameters the provider accumulates, and parameters switched on later.
 
-ICON-D2 delivers precipitation as a total since the run started; the card (and
-KNMI) work with the amount per hour. And a parameter enabled in the options
-after a run was rendered is not in that run's cache, so the cache must not be
-taken as complete.
+A provider may deliver precipitation as a total since the run started, where
+the card (and KNMI) work with the amount per hour. DWD's ICON-D2 was the source
+that needed this until DWD withdrew it on 3 December 2026; the mechanism stays,
+because it is how any accumulating source is read. And a parameter enabled in
+the options after a run was rendered is not in that run's cache, so the cache
+must not be taken as complete.
 """
 
 from __future__ import annotations

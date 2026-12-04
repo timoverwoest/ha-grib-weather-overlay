@@ -14,8 +14,7 @@ worden zonder de kaart of de rest van de backend te wijzigen):
   (Nederland en Europa/DINI), GRIB1. Vereist een gratis Open Data-sleutel.
 - [DWD Open Data](https://opendata.dwd.de/) — de golfmodellen **EWAM** (Europese
   zeeën) en **GWAM** (wereldwijd, tot +174 uur) met golfhoogte, deining en
-  windgolven inclusief richting en periode, plus het **ICON-D2 weermodel**
-  (2,2 km, heel Nederland en de zuidelijke Noordzee), GRIB2, **zonder sleutel**.
+  windgolven inclusief richting en periode, GRIB2, **zonder sleutel**.
 - [BSH](https://www.bsh.de/) — **zeestroming** (oppervlakte-u/v) voor de hele
   Noordzee incl. de Nederlandse, Belgische en noord-Franse kust, 15-minuten-
   stappen, GRIB1, **zonder sleutel** (open FTP).
@@ -83,10 +82,6 @@ worden zonder de kaart of de rest van de backend te wijzigen):
 - **Deining en windgolven** (DWD EWAM) apart: hoogte, richting, gemiddelde
   periode en piekperiode van elk. De richtingspijlen volgen de gekozen soort:
   kijk je naar deining, dan wijzen de pijlen de deiningsrichting aan.
-- **Tweede fijnmazig weermodel** (DWD ICON-D2, 2,2 km): dezelfde parameters als
-  KNMI HARMONIE plus **CAPE** (energie voor onweer), elke 3 uur een nieuwe run
-  tot +48 uur. Omdat de parameters dezelfde sleutels hebben, leg je beide
-  modellen direct naast elkaar in de modelvergelijking.
 - **Zeestroming** (BSH): oppervlakte-stroming (snelheid + richting) voor de
   Noordzee als kleurlaag met deeltjes/pijlen — zoals wind, maar dan het water.
   15-minuten-resolutie, dus fijne getijdetails.
@@ -98,8 +93,8 @@ worden zonder de kaart of de rest van de backend te wijzigen):
   (SWAN) — dezelfde modellen die Rijkswaterstaat zelf gebruikt.
 - **De Noorse kant** (MET Norway): wind, neerslag, luchtdruk, golven en stroming
   tot in de Oslofjord.
-- **Ver vooruit kijken** (NOAA GFS en GFS-Wave, tot +384 uur): waar HARMONIE,
-  ICON-D2 en EWAM na twee of drie dagen ophouden, loopt GFS door tot zestien
+- **Ver vooruit kijken** (NOAA GFS en GFS-Wave, tot +384 uur): waar HARMONIE
+  en EWAM na twee of drie dagen ophouden, loopt GFS door tot zestien
   dagen. Grof (0,25°), dus geen vervanging van de fijne modellen maar de
   aanvulling erop — en dankzij server-side uitsnede kost een tijdstap maar
   tientallen kilobytes.
@@ -246,7 +241,7 @@ maar één een sleutel nodig.
 
 | Ik wil… | Dataset |
 | --- | --- |
-| weer en wind, zo fijn mogelijk boven Nederland | `harmonie_arome_cy43_p1` (2 km) of `icon_d2` (2,2 km) |
+| weer en wind, zo fijn mogelijk boven Nederland | `harmonie_arome_cy43_p1` (2 km) |
 | weer en wind voor een overtocht verderop in Europa | `harmonie_arome_cy43_p3` (DINI) |
 | weer en wind verder dan drie dagen vooruit | `gfs` (tot 16 dagen) |
 | golven op de Noordzee, dicht bij huis | `rws_swan_dcsm`, of `rws_swan_kuststrook` langs de kust |
@@ -298,14 +293,20 @@ wind_unit: kn
 - **`gwam`** — dezelfde velden wereldwijd op 0,25°, elke 3 uur tot **+174 uur**.
   Voor de Atlantische aanloop en voor deining die nog dagen onderweg is. Het
   wereldrooster wordt bij het decoderen teruggebracht tot 30–72°N, 40°W–30°O.
-- **`icon_d2`** — weermodel op 2,2 km over Midden-Europa (43–58°N, 4°W–20°O),
-  uurlijks tot +48 uur, elke 3 uur een nieuwe run. Dezelfde negen parameters als
-  KNMI plus **CAPE**. Windstoten zijn hier het maximum van het afgelopen uur,
-  dus zonder eigen richting, en neerslag komt als totaal sinds de start van de
-  run — de integratie rekent dat om naar millimeters per uur.
-
-ICON-D2 is per parameter per uur een los bestand van ~1 MB: met alle tien
-parameters en 24 uur horizon is een run ~250 MB. Zet aan wat je gebruikt.
+> **ICON-D2 is er niet meer.** Tot v0.48.5 bood deze integratie ook DWD's
+> weermodel ICON-D2 aan. DWD heeft op **3 december 2026** de map
+> `/weather/nwp/icon-d2/grib/` vervangen door `/weather/nwp/v1/m/icon-d2/p/`,
+> en wat daar nu staat is een ánder product: het eigen icosaëdrische rooster van
+> het model (GRIB2-gridtemplate 101) in plaats van een regulier lat-lon-rooster,
+> en gecomprimeerd met CCSDS/AEC (packingtemplate 42). De decoder hier leest
+> geen van beide, en een lat-lon-variant publiceert DWD nergens in de nieuwe
+> structuur. Zie [Bekende beperkingen](#bekende-beperkingen).
+>
+> Had je een ICON-D2-bron ingesteld, dan meldt Home Assistant dat onder
+> *Instellingen → Reparaties*. Het dichtstbijzijnde alternatief is
+> `harmonie_arome_cy43_p1` boven Nederland, of `gfs` als je verder vooruit wilt
+> kijken. De golfmodellen EWAM en GWAM staan nog op hun oude pad en werken
+> gewoon.
 
 ```yaml
 type: custom:grib-overlay-card
@@ -316,14 +317,14 @@ render_mode: wavevectors
 
 ### NOAA (`noaa`) — geen sleutel
 
-Het lange eind. Grof (0,25°, ~25 km) vergeleken met HARMONIE of ICON-D2, maar
+Het lange eind. Grof (0,25°, ~25 km) vergeleken met HARMONIE, maar
 het enige model hier dat verder dan een paar dagen kijkt. Vier runs per dag,
 uurlijks tot +120 uur en daarna elke 3 uur tot +384. Het gebied ligt vast op
 40–65°N, 25°W–15°O: Biskaje en Ierland tot IJsland, Noorwegen en de Oostzee.
 
-- **`gfs`** — dezelfde tien parameters als ICON-D2. Let op de neerslag: GFS
-  levert een **intensiteit** (mm/u) waar KNMI en ICON-D2 een hoeveelheid per uur
-  (mm) geven.
+- **`gfs`** — de negen parameters van KNMI plus **CAPE**. Let op de neerslag:
+  GFS levert een **intensiteit** (mm/u) waar KNMI een hoeveelheid per uur
+  (mm) geeft.
 - **`gfs_wave`** — WAVEWATCH III, aangedreven door GFS: golfhoogte, piekperiode
   en richting van de dominante golf, plus deining en windgolven, en de wind
   waarmee het golfmodel is gevoed.
@@ -425,7 +426,7 @@ parameter: current
 
 - Home Assistant OS of Supervised. Alle dependencies zijn pure-Python /
   universele wheels (`numpy`, `Pillow`, `paho-mqtt`); zowel GRIB1 (KNMI) als
-  GRIB2 (DWD EWAM en ICON-D2, simple packing) worden door een meegeleverde eigen decoder
+  GRIB2 (DWD EWAM en GWAM, simple packing) worden door een meegeleverde eigen decoder
   gelezen, dus er is géén `eccodes`/`cfgrib`
   binaire library nodig (die heeft niet voor elke Python-versie/CPU een wheel
   en brak eerder de installatie).
@@ -495,7 +496,7 @@ Een handmatige installatie krijgt geen updates; die herhaal je zelf.
    **DMI Open Data**, **Rijkswaterstaat** en **MET Norway** laat je de
    sleutel-velden leeg — die hebben geen sleutel nodig.
 3. Kies een dataset. KNMI: HARMONIE-AROME Cy43 **Nederland** (standaard) of
-   **Europa (DINI)**. DWD: **EWAM** (Europese golven) of **ICON-D2** (weermodel).
+   **Europa (DINI)**. DWD: **EWAM** (Europese golven) of **GWAM** (wereldwijd).
    DMI: **WAM Noordzee/Oostzee**, **WAM Noord-Atlantisch** (golven) of **DKSS**
    (stroming en waterstand). Rijkswaterstaat: **DCSM** (stroming en waterstand),
    **SWAN Noordzee** of **SWAN Nederlandse kust** (golven). MET Norway:
@@ -911,7 +912,6 @@ hoofdlettergevoelig; gebruik ze exact zoals hieronder.
 | `knmi` | `harmonie_arome_cy43_p3` | HARMONIE-AROME Cy43 — Europa (DINI) | rotated lat/lon | 60 u | 1 u |
 | `dwd` | `ewam` | DWD EWAM — Europese golven | regulier lat/lon | 78 u | 1 u |
 | `dwd` | `gwam` | DWD GWAM — wereldwijde golven (uitgesneden 30–72°N, 40°W–30°O) | regulier lat/lon, 0,25° | 174 u | 3 u |
-| `dwd` | `icon_d2` | DWD ICON-D2 — weermodel 2,2 km | regulier lat/lon | 48 u | 1 u |
 | `bsh` | `bsh_current_northsea` | BSH — Zeestroming Noordzee | regulier lat/lon | 48 u | 15 min |
 | `dmi` | `dmi_wam_nsb` | DMI WAM — golven Noordzee en Oostzee (47–66°N, 13°W–30°O, ~5 km) | regulier lat/lon | 132 u | 1 u |
 | `dmi` | `dmi_wam_natlant` | DMI WAM — golven Noord-Atlantisch (30–78°N, 69°W–30°O, 0,25°) | regulier lat/lon | 132 u | 1 u |
@@ -958,27 +958,6 @@ hoofdlettergevoelig; gebruik ze exact zoals hieronder.
 | `wind_wave_peak_period` | Windgolven: piekperiode | s | scalar |
 | `wind_wave_direction` | Windgolven: richting | ° | scalar |
 
-**DWD** (`icon_d2`) — dezelfde sleutels als KNMI, zodat de modelvergelijking ze
-naast elkaar zet:
-
-| `parameter` | Naam | Eenheid | Type |
-| --- | --- | --- | --- |
-| `wind_10m` | Wind (10m) | m/s | vector |
-| `wind_gust_10m` | Windstoten (10m) | m/s | scalar (alleen snelheid) |
-| `temperature_2m` | Temperatuur (2m) | °C | scalar |
-| `dewpoint_2m` | Dauwpunt (2m) | °C | scalar |
-| `humidity_2m` | Relatieve luchtvochtigheid (2m) | % | scalar |
-| `precipitation` | Neerslag (per uur) | mm | scalar |
-| `pressure_msl` | Luchtdruk (zeeniveau) | hPa | scalar |
-| `visibility` | Zicht | km | scalar |
-| `cloud_cover` | Bewolking | % | scalar |
-| `cape` | CAPE (onweersenergie) | J/kg | scalar |
-
-ICON-D2 levert neerslag als totaal sinds de start van de run; de integratie
-rekent dat om naar de hoeveelheid per uur, net als bij KNMI. Windstoten zijn bij
-ICON het maximum van het afgelopen uur, zonder eigen richting. Op het starttijdstip
-van een run (+0 u) bestaan die twee nog niet, dus die beelden ontbreken daar.
-
 **DMI** (`dmi_wam_nsb` en `dmi_wam_natlant`) — dezelfde sleutels als EWAM:
 
 | `parameter` | Naam | Eenheid | Type |
@@ -1024,7 +1003,7 @@ van een run (+0 u) bestaan die twee nog niet, dus die beelden ontbreken daar.
 | `wave_direction` | Golfrichting (gemiddeld) | ° | scalar | WAVEWATCH III 4 km, ~72 u |
 | `current` | Zeestroming (3 m diep) | m/s | vector | NorKyst 800 m, ~120 u |
 
-**NOAA** (`gfs`) — dezelfde sleutels als KNMI en ICON-D2:
+**NOAA** (`gfs`) — dezelfde sleutels als KNMI, plus CAPE:
 
 | `parameter` | Naam | Eenheid | Type |
 | --- | --- | --- | --- |
@@ -1039,7 +1018,7 @@ van een run (+0 u) bestaan die twee nog niet, dus die beelden ontbreken daar.
 | `cloud_cover` | Bewolking | % | scalar |
 | `cape` | CAPE (onweersenergie) | J/kg | scalar |
 
-Let op de neerslag: KNMI en ICON-D2 geven een **hoeveelheid per uur** (mm), GFS
+Let op de neerslag: KNMI geeft een **hoeveelheid per uur** (mm), GFS
 een **intensiteit op dat moment** (mm/u). GFS begint zijn neerslagtotaal elke
 zes uur opnieuw, dus totalen van elkaar aftrekken zou het uur op elke grens
 kwijtmaken; de momentane intensiteit heeft dat probleem niet. In de
@@ -1619,10 +1598,12 @@ Extra's:
   voorspellingshorizon niet hoger dan nodig.
 - De **ensemble**-variant `harmonie_arome_cy43_p4a` (EPS) wordt nog niet
   ondersteund; die vereist een keuze/aggregatie over de ensembleleden.
-- Van **DWD Open Data** worden de golfmodellen **EWAM** en **GWAM** en het
-  weermodel **ICON-D2** ondersteund. Die gebruiken eenvoudige GRIB2-packing en
-  zijn dus zonder binaire library te lezen. ICON-EU en ECMWF niet: die gebruiken
-  CCSDS/AEC-compressie, waarvoor zo'n library wél nodig is. Het kustgolfmodel
+- Van **DWD Open Data** worden de golfmodellen **EWAM** en **GWAM** ondersteund.
+  Die gebruiken eenvoudige GRIB2-packing en zijn dus zonder binaire library te
+  lezen. ICON-EU en ECMWF niet: die gebruiken CCSDS/AEC-compressie, waarvoor
+  zo'n library wél nodig is. Sinds 3 december 2026 geldt dat ook voor
+  **ICON-D2**, dat DWD die dag op een icosaëdrisch rooster met CCSDS-compressie
+  zette; het is daarom niet langer leesbaar en niet meer opgenomen. Het kustgolfmodel
   CWAM is wel leesbaar maar begint pas op 6,2°O — oostelijk van Ameland — en
   wordt daarom (nog) niet aangeboden.
 - **GWAM** staat op het hele wereldrooster (1440 × 699 punten). De integratie
@@ -1653,12 +1634,17 @@ Extra's:
   (0,025° in plaats van 0,05°). Ongeveer 0,8 MB per uur, dus ~20 MB voor een run
   van 24 uur. Draai je beide, dan vraag je hetzelfde model twee keer op —
   meestal wil je alleen het nest.
-- **ICON-D2** is per parameter per uur een los bestand van ~1 MB. Met alle 10
-  parameters en de standaardhorizon van 24 uur is een run dus ~250 MB download
-  (48 uur: ~500 MB). Er komt elke 3 uur een nieuwe run, zo'n 80 minuten na de
-  runtijd. De integratie pakt een run (ook bij EWAM, dat ~35 minuten over het
-  publiceren doet) pas op als die compleet op de server staat.
-  Zet alleen de parameters aan die je gebruikt, of verhoog het poll-interval.
+- **ICON-D2 van DWD is sinds 3 december 2026 niet meer leesbaar** en daarom
+  verwijderd. DWD verving die dag `/weather/nwp/icon-d2/grib/` door
+  `/weather/nwp/v1/m/icon-d2/p/`, en publiceert daar het model op zijn eigen
+  icosaëdrische rooster (GRIB2-gridtemplate 101) met CCSDS/AEC-compressie
+  (packingtemplate 42). Elk van die twee alleen al valt buiten wat de eigen
+  decoder kan, en een lat-lon-variant staat er niet. Een bestaande ICON-D2-bron
+  meldt zichzelf onder *Instellingen → Reparaties*; `harmonie_arome_cy43_p1` of
+  `gfs` zijn de alternatieven. EWAM en GWAM zijn niet verhuisd.
+- De integratie pakt een DWD-run pas op als die compleet op de server staat
+  (EWAM doet er ~35 minuten over om te publiceren). Zet alleen de parameters aan
+  die je gebruikt, of verhoog het poll-interval.
 - **BSH-zeestroming** is 15-minuten-data: één BSH-bestand bevat een heel etmaal
   aan tijdstappen (96 per 24 u). De integratie splitst dat in losse tijdstappen,
   maar houd er rekening mee dat een langere voorspellingshorizon veel frames
@@ -1797,8 +1783,7 @@ changing the map card or the rest of the backend):
   (Netherlands and Europe/DINI), GRIB1. Requires a free Open Data key.
 - [DWD Open Data](https://opendata.dwd.de/) — the **EWAM** (European seas) and
   **GWAM** (global, to +174 hours) wave models, with wave height, swell and wind
-  waves including direction and period, plus the **ICON-D2 weather model**
-  (2.2 km, all of the Netherlands and the southern North Sea), GRIB2, **no key**.
+  waves including direction and period, GRIB2, **no key**.
 - [BSH](https://www.bsh.de/) — **sea current** (surface u/v) for the whole North
   Sea including the Dutch, Belgian and northern French coast, 15-minute steps,
   GRIB1, **no key** (open FTP).
@@ -1866,10 +1851,6 @@ changing the map card or the rest of the backend):
 - **Swell and wind waves** (DWD EWAM) separately: height, direction, mean period
   and peak period of each. The direction arrows follow the selected kind: when
   you look at swell, the arrows show the swell direction.
-- **A second high-resolution weather model** (DWD ICON-D2, 2.2 km): the same
-  parameters as KNMI HARMONIE plus **CAPE** (energy for thunderstorms), a new run
-  every 3 hours out to +48 hours. The parameters share their keys, so the model
-  comparison lines both models up directly.
 - **Sea current** (BSH): surface current (speed + direction) for the North Sea
   as a colour layer with particles/arrows — like wind, but for the water. At
   15-minute resolution, so fine tidal detail.
@@ -1881,8 +1862,8 @@ changing the map card or the rest of the backend):
   — the models Rijkswaterstaat uses itself.
 - **The Norwegian end** (MET Norway): wind, precipitation, pressure, waves and
   currents, right into the Oslofjord.
-- **Looking far ahead** (NOAA GFS and GFS-Wave, to +384 hours): where HARMONIE,
-  ICON-D2 and EWAM stop after two or three days, GFS runs on to sixteen. It is
+- **Looking far ahead** (NOAA GFS and GFS-Wave, to +384 hours): where HARMONIE
+  and EWAM stop after two or three days, GFS runs on to sixteen. It is
   coarse (0.25°), so not a replacement for the fine-mesh models but the
   complement to them — and thanks to a server-side cut-out a lead time costs
   only tens of kilobytes.
@@ -2024,7 +2005,7 @@ key.
 
 | I want… | Dataset |
 | --- | --- |
-| weather and wind, as fine as it gets over the Netherlands | `harmonie_arome_cy43_p1` (2 km) or `icon_d2` (2.2 km) |
+| weather and wind, as fine as it gets over the Netherlands | `harmonie_arome_cy43_p1` (2 km) |
 | weather and wind for a crossing elsewhere in Europe | `harmonie_arome_cy43_p3` (DINI) |
 | weather and wind further than three days ahead | `gfs` (up to 16 days) |
 | waves on the North Sea, close to home | `rws_swan_dcsm`, or `rws_swan_kuststrook` along the coast |
@@ -2075,14 +2056,19 @@ wind_unit: kn
 - **`gwam`** — the same fields globally at 0.25°, every 3 hours to **+174 h**.
   For the Atlantic approaches and for swell that is still days away. The global
   grid is cut down to 30–72°N, 40°W–30°E while decoding.
-- **`icon_d2`** — a 2.2 km weather model over central Europe (43–58°N, 4°W–20°E),
-  hourly to +48 h, a new run every 3 hours. The same nine parameters as KNMI plus
-  **CAPE**. Gusts here are the maximum over the past hour, so without a direction
-  of their own, and precipitation arrives as a total since the run started — the
-  integration turns that into millimetres per hour.
-
-ICON-D2 is a separate ~1 MB file per parameter per hour: with all ten parameters
-and a 24-hour horizon a run is ~250 MB. Enable what you use.
+> **ICON-D2 is gone.** Up to v0.48.5 this integration also offered DWD's
+> ICON-D2 weather model. On **3 December 2026** DWD replaced the directory
+> `/weather/nwp/icon-d2/grib/` with `/weather/nwp/v1/m/icon-d2/p/`, and what is
+> published there is a *different* product: the model's own icosahedral grid
+> (GRIB2 grid definition template 101) instead of a regular lat/lon one, packed
+> with CCSDS/AEC (data representation template 42). The decoder here reads
+> neither, and DWD publishes no lat/lon variant anywhere in the new tree. See
+> [Known limitations](#known-limitations).
+>
+> If you had an ICON-D2 source configured, Home Assistant says so under
+> *Settings → Repairs*. The closest alternative is `harmonie_arome_cy43_p1` over
+> the Netherlands, or `gfs` if you want to look further ahead. The EWAM and GWAM
+> wave models are still on their old path and keep working.
 
 ```yaml
 type: custom:grib-overlay-card
@@ -2093,13 +2079,13 @@ render_mode: wavevectors
 
 ### NOAA (`noaa`) — no key
 
-The long end. Coarse (0.25°, ~25 km) next to HARMONIE or ICON-D2, but the only
+The long end. Coarse (0.25°, ~25 km) next to HARMONIE, but the only
 model here that looks further than a few days. Four runs a day, hourly to +120 h
 and every 3 hours to +384 after that. The window is fixed at 40–65°N, 25°W–15°E:
 Biscay and Ireland to Iceland, Norway and the Baltic.
 
-- **`gfs`** — the same ten parameters as ICON-D2. Mind the precipitation: GFS
-  gives a **rate** (mm/h) where KNMI and ICON-D2 give an amount per hour (mm).
+- **`gfs`** — KNMI's nine parameters plus **CAPE**. Mind the precipitation: GFS
+  gives a **rate** (mm/h) where KNMI gives an amount per hour (mm).
 - **`gfs_wave`** — WAVEWATCH III driven by GFS: wave height, peak period and
   direction of the dominant wave, plus swell and wind waves, and the wind the
   wave model was fed with.
@@ -2199,7 +2185,7 @@ parameter: current
 
 - Home Assistant OS or Supervised. All dependencies are pure-Python / universal
   wheels (`numpy`, `Pillow`, `paho-mqtt`); both GRIB1 (KNMI) and GRIB2 (DWD EWAM
-  and ICON-D2, simple packing) are read by a bundled custom decoder, so **no** `eccodes`/`cfgrib`
+  and GWAM, simple packing) are read by a bundled custom decoder, so **no** `eccodes`/`cfgrib`
   binary library is needed (that one does not have a wheel for every Python
   version/CPU and previously broke installation).
 - Home Assistant 2024.11 or newer. Installing from the Marketplace works from
@@ -2265,8 +2251,8 @@ A manual installation gets no updates; you repeat it yourself.
    Data**, **Rijkswaterstaat** and **MET Norway** leave the key fields empty —
    they need no key.
 3. Choose a dataset. KNMI: HARMONIE-AROME Cy43 **Netherlands** (default) or
-   **Europe (DINI)**. DWD: **EWAM** (European waves) or **ICON-D2** (weather
-   model). DMI: **WAM North Sea/Baltic**, **WAM North Atlantic** (waves) or
+   **Europe (DINI)**. DWD: **EWAM** (European waves) or **GWAM** (global
+   waves). DMI: **WAM North Sea/Baltic**, **WAM North Atlantic** (waves) or
    **DKSS** (currents and water level). Rijkswaterstaat: **DCSM** (currents and
    water level), **SWAN North Sea** or **SWAN Dutch coast** (waves). MET Norway:
    **Oslofjord**, **Skagerrak** or **Sørlandet** (weather, waves and currents). If you want both weather and waves, add one integration instance per
@@ -2678,7 +2664,6 @@ exactly as below.
 | `knmi` | `harmonie_arome_cy43_p3` | HARMONIE-AROME Cy43 — Europe (DINI) | rotated lat/lon | 60 h | 1 h |
 | `dwd` | `ewam` | DWD EWAM — European waves | regular lat/lon | 78 h | 1 h |
 | `dwd` | `gwam` | DWD GWAM — global waves (cut to 30–72°N, 40°W–30°E) | regular lat/lon, 0.25° | 174 h | 3 h |
-| `dwd` | `icon_d2` | DWD ICON-D2 — weather model 2.2 km | regular lat/lon | 48 h | 1 h |
 | `bsh` | `bsh_current_northsea` | BSH — North Sea current | regular lat/lon | 48 h | 15 min |
 | `dmi` | `dmi_wam_nsb` | DMI WAM — waves North Sea and Baltic (47–66°N, 13°W–30°E, ~5 km) | regular lat/lon | 132 h | 1 h |
 | `dmi` | `dmi_wam_natlant` | DMI WAM — waves North Atlantic (30–78°N, 69°W–30°E, 0.25°) | regular lat/lon | 132 h | 1 h |
@@ -2725,27 +2710,6 @@ exactly as below.
 | `wind_wave_peak_period` | Wind waves: peak period | s | scalar |
 | `wind_wave_direction` | Wind waves: direction | ° | scalar |
 
-**DWD** (`icon_d2`) — the same keys as KNMI, so the model comparison puts them
-side by side:
-
-| `parameter` | Name | Unit | Type |
-| --- | --- | --- | --- |
-| `wind_10m` | Wind (10 m) | m/s | vector |
-| `wind_gust_10m` | Wind gusts (10 m) | m/s | scalar (speed only) |
-| `temperature_2m` | Temperature (2 m) | °C | scalar |
-| `dewpoint_2m` | Dew point (2 m) | °C | scalar |
-| `humidity_2m` | Relative humidity (2 m) | % | scalar |
-| `precipitation` | Precipitation (per hour) | mm | scalar |
-| `pressure_msl` | Pressure (mean sea level) | hPa | scalar |
-| `visibility` | Visibility | km | scalar |
-| `cloud_cover` | Cloud cover | % | scalar |
-| `cape` | CAPE (thunderstorm energy) | J/kg | scalar |
-
-ICON-D2 delivers precipitation as a total since the start of the run; the
-integration converts it to the amount per hour, as with KNMI. ICON's gusts are the
-maximum of the past hour, without a direction of their own. At a run's start time
-(+0 h) neither exists yet, so those two have no image there.
-
 **DMI** (`dmi_wam_nsb` and `dmi_wam_natlant`) — the same keys as EWAM:
 
 | `parameter` | Name | Unit | Type |
@@ -2791,7 +2755,7 @@ maximum of the past hour, without a direction of their own. At a run's start tim
 | `wave_direction` | Wave direction (mean) | ° | scalar | WAVEWATCH III 4 km, ~72 h |
 | `current` | Sea current (3 m deep) | m/s | vector | NorKyst 800 m, ~120 h |
 
-**NOAA** (`gfs`) — the same keys as KNMI and ICON-D2:
+**NOAA** (`gfs`) — the same keys as KNMI, plus CAPE:
 
 | `parameter` | Name | Unit | Type |
 | --- | --- | --- | --- |
@@ -2806,7 +2770,7 @@ maximum of the past hour, without a direction of their own. At a run's start tim
 | `cloud_cover` | Cloud cover | % | scalar |
 | `cape` | CAPE (thunderstorm energy) | J/kg | scalar |
 
-Mind the precipitation: KNMI and ICON-D2 give an **amount per hour** (mm), GFS
+Mind the precipitation: KNMI gives an **amount per hour** (mm), GFS
 the **rate at that moment** (mm/h). GFS restarts its precipitation total every
 six hours, so subtracting consecutive totals would lose the hour straddling each
 restart; the instantaneous rate does not have that problem. In the comparison
@@ -3372,10 +3336,12 @@ Also:
   the Netherlands — do not set the forecast horizon higher than needed.
 - The **ensemble** variant `harmonie_arome_cy43_p4a` (EPS) is not supported yet;
   that requires a choice/aggregation over the ensemble members.
-- From **DWD Open Data** the wave models **EWAM** and **GWAM** and the weather
-  model **ICON-D2** are supported. They use simple GRIB2 packing and are
-  therefore readable without a binary library. ICON-EU and ECMWF are not: they
-  use CCSDS/AEC compression, which does need such a library. The coastal wave
+- From **DWD Open Data** the wave models **EWAM** and **GWAM** are supported.
+  They use simple GRIB2 packing and are therefore readable without a binary
+  library. ICON-EU and ECMWF are not: they use CCSDS/AEC compression, which does
+  need such a library. Since 3 December 2026 the same goes for **ICON-D2**,
+  which DWD moved to an icosahedral grid with CCSDS compression that day; it is
+  no longer readable and no longer offered. The coastal wave
   model CWAM is readable but starts only at 6.2°E — east of Ameland — and is
   therefore not offered (yet).
 - **GWAM** is published on the whole global grid (1440 × 699 points). The
@@ -3406,11 +3372,17 @@ Also:
   instead of 0.05°). About 0.8 MB per hour, so ~20 MB for a 24-hour run. Running
   both means asking the same model for the same water twice — usually you only
   want the nest.
-- **ICON-D2** is a separate file of ~1 MB per parameter per hour. With all 10
-  parameters and the default 24-hour horizon a run is therefore a ~250 MB download
-  (48 hours: ~500 MB). A new run appears every 3 hours, about 80 minutes after
-  its run time. The integration only picks a run up (for EWAM too, which takes
-  ~35 minutes to publish one) once it is complete on the server. Switch on only the parameters you use, or raise the polling interval.
+- **DWD's ICON-D2 has been unreadable since 3 December 2026** and has been
+  removed. That day DWD replaced `/weather/nwp/icon-d2/grib/` with
+  `/weather/nwp/v1/m/icon-d2/p/`, publishing the model on its own icosahedral
+  grid (GRIB2 grid definition template 101) with CCSDS/AEC compression (data
+  representation template 42). Either of those alone is outside what the bundled
+  decoder can do, and no lat/lon variant is published. An existing ICON-D2
+  source reports itself under *Settings → Repairs*; `harmonie_arome_cy43_p1` or
+  `gfs` are the alternatives. EWAM and GWAM did not move.
+- The integration only picks a DWD run up once it is complete on the server
+  (EWAM takes ~35 minutes to publish one). Switch on only the parameters you
+  use, or raise the polling interval.
 - **BSH sea current** is 15-minute data: one BSH file contains a whole day of time
   steps (96 per 24 h). The integration splits that into individual time steps, but
   note that a longer forecast horizon yields many frames (24 h = 96 frames). Only

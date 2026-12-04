@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
+from typing import ClassVar
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,18 @@ class GribSource(ABC):
 
     key: str
     name: str
+
+    # Datasets this source used to offer and no longer can, by key, each with a
+    # sentence saying what happened. A provider that withdraws a dataset leaves
+    # existing entries pointing at a key that is simply gone, and "not offered
+    # by source" tells the user nothing they can act on. Keeping the reason here
+    # is what lets the coordinator say which provider changed what, and when.
+    retired_datasets: ClassVar[dict[str, str]] = {}
+
+    @classmethod
+    def retired_reason(cls, dataset_key: str) -> str | None:
+        """Why ``dataset_key`` can no longer be fetched, or None if it is current."""
+        return cls.retired_datasets.get(dataset_key)
 
     @abstractmethod
     async def async_list_datasets(self) -> list[GribDatasetInfo]:

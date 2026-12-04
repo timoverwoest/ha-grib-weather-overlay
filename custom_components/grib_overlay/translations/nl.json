@@ -86,5 +86,11 @@
         "name": "Cachegrootte"
       }
     }
+  },
+  "issues": {
+    "dataset_retired": {
+      "title": "{entry}: de dataset bestaat niet meer",
+      "description": "{source} publiceert **{dataset}** niet meer. Deze bron werkt daarmee niet meer bij, en de cards ervan blijven de laatste run tonen.\n\n{reason}\n\nDe dataset van een bestaande bron is niet te wijzigen: verwijder deze onder Instellingen > Apparaten & diensten en voeg een nieuwe toe voor de dataset die je wilt. Deze melding verdwijnt zodra de bron weg is."
+    }
   }
 }

@@ -33,6 +33,7 @@ import numpy as np
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -282,6 +283,9 @@ class GribOverlayCoordinator(DataUpdateCoordinator[dict]):
         # A rejected key fails every poll, so the warning is logged once and
         # re-armed after the next success rather than repeated every interval.
         self._auth_warned = False
+        # A withdrawn dataset fails identically every poll and will never
+        # recover on its own, so the explanation is logged once.
+        self._retirement_warned = False
         # frames[parameter_key] = list[Frame] sorted by valid_time
         self.frames: dict[str, list[Frame]] = {}
 
@@ -397,6 +401,49 @@ class GribOverlayCoordinator(DataUpdateCoordinator[dict]):
                 advice,
             )
         return str(err)
+
+    def _dataset_gone(self, dataset_key: str) -> str:
+        """Say why this entry's dataset is no longer there; return the failure text.
+
+        A provider that withdraws a dataset leaves the entry pointing at a key
+        that is simply absent from the catalogue, and the dataset cannot be
+        changed after setup -- so this never clears itself. The source knows
+        what happened (see GribSource.retired_datasets); say it once in the log,
+        and raise a repair so it is visible without reading the log at all.
+        """
+        reason = self.source.retired_reason(dataset_key)
+        if reason is None:
+            # Not a known withdrawal: a catalogue that failed to list fully, or
+            # a dataset renamed without notice. Retrying may well fix it.
+            return f"Dataset '{dataset_key}' not offered by {self.source.name}"
+
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"dataset_retired_{self.entry.entry_id}",
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="dataset_retired",
+            translation_placeholders={
+                "entry": self.entry.title,
+                "dataset": dataset_key,
+                "source": self.source.name,
+                "reason": reason,
+            },
+        )
+        if not self._retirement_warned:
+            self._retirement_warned = True
+            _LOGGER.error(
+                "%s: the dataset '%s' is no longer available from %s, so this "
+                "entry will never update again. %s Remove this entry and add one "
+                "for another dataset; the cards keep showing its last run until "
+                "you do.",
+                self.entry.title,
+                dataset_key,
+                self.source.name,
+                reason,
+            )
+        return f"{dataset_key} has been withdrawn by {self.source.name}: {reason}"
 
     async def _async_drop_stale_scratch(self) -> None:
         """Remove leftovers from a run that was interrupted mid-flight.
@@ -701,12 +748,15 @@ class GribOverlayCoordinator(DataUpdateCoordinator[dict]):
         except GribSourceError as err:
             raise UpdateFailed(str(err)) from err
 
-        dataset = next(
-            (d for d in datasets if d.key == self.entry.data[CONF_DATASET]), None
-        )
+        dataset_key = self.entry.data[CONF_DATASET]
+        dataset = next((d for d in datasets if d.key == dataset_key), None)
         if dataset is None:
-            raise UpdateFailed(
-                f"Dataset '{self.entry.data[CONF_DATASET]}' not offered by source"
+            raise UpdateFailed(self._dataset_gone(dataset_key))
+        if self._retirement_warned:
+            # Listed again: drop the repair and re-arm the explanation.
+            self._retirement_warned = False
+            ir.async_delete_issue(
+                self.hass, DOMAIN, f"dataset_retired_{self.entry.entry_id}"
             )
 
         # With nothing cached yet (a first start, or a cache that just moved),

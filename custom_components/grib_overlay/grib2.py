@@ -1,4 +1,4 @@
-"""Minimal, dependency-free GRIB2 decoder for DWD Open Data (EWAM, ICON-D2) files.
+"""Minimal, dependency-free GRIB2 decoder for DWD Open Data (EWAM, GWAM) files.
 
 The GRIB1 decoder in grib1.py covers KNMI's HARMONIE files; DWD's Open Data wave
 model (EWAM) is GRIB2 instead. Rather than pull in the fragile eccodes binary
