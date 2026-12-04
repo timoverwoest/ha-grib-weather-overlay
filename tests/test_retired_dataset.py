@@ -9,6 +9,9 @@ user can act on, once, and show up in Repairs rather than only in the log.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -134,3 +137,24 @@ async def test_removing_the_entry_takes_the_repair_with_it(hass) -> None:
 
     await async_remove_entry(hass, coordinator.entry)
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_every_placeholder_in_the_repair_text_is_supplied(hass) -> None:
+    """A placeholder the coordinator does not fill renders as literal "{name}"
+    in the Repairs card, in whichever language happens to use it.
+    """
+    coordinator = _coordinator(hass, dataset="icon_d2", offers=["ewam"])
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"{ISSUE_PREFIX}{coordinator.entry.entry_id}"
+    )
+    supplied = set(issue.translation_placeholders)
+
+    base = Path("custom_components/grib_overlay")
+    for name in ("strings.json", "translations/en.json", "translations/nl.json"):
+        texts = json.loads((base / name).read_text(encoding="utf-8"))["issues"][
+            "dataset_retired"
+        ]
+        used = set(re.findall(r"\{(\w+)\}", texts["title"] + texts["description"]))
+        assert used <= supplied, f"{name} uses unfilled placeholders: {used - supplied}"
