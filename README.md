@@ -293,6 +293,7 @@ wind_unit: kn
 - **`gwam`** — dezelfde velden wereldwijd op 0,25°, elke 3 uur tot **+174 uur**.
   Voor de Atlantische aanloop en voor deining die nog dagen onderweg is. Het
   wereldrooster wordt bij het decoderen teruggebracht tot 30–72°N, 40°W–30°O.
+
 > **ICON-D2 is er niet meer.** Tot v0.48.5 bood deze integratie ook DWD's
 > weermodel ICON-D2 aan. DWD heeft op **3 december 2026** de map
 > `/weather/nwp/icon-d2/grib/` vervangen door `/weather/nwp/v1/m/icon-d2/p/`,
@@ -2056,6 +2057,7 @@ wind_unit: kn
 - **`gwam`** — the same fields globally at 0.25°, every 3 hours to **+174 h**.
   For the Atlantic approaches and for swell that is still days away. The global
   grid is cut down to 30–72°N, 40°W–30°E while decoding.
+
 > **ICON-D2 is gone.** Up to v0.48.5 this integration also offered DWD's
 > ICON-D2 weather model. On **3 December 2026** DWD replaced the directory
 > `/weather/nwp/icon-d2/grib/` with `/weather/nwp/v1/m/icon-d2/p/`, and what is
