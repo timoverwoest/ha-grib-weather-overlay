@@ -485,6 +485,25 @@ hij inmiddels in de catalogus staat.
 
 Een handmatige installatie krijgt geen updates; die herhaal je zelf.
 
+### Staan de cards niet in de lijst? Herlaad de pagina
+
+Na het installeren moet je de **Home Assistant-pagina in je browser opnieuw
+laden** voordat `custom:grib-overlay-card` in de cardkiezer verschijnt. Dat is
+geen bug: de integratie meldt de card aan bij het opstarten van Home Assistant,
+en een pagina die je al open had staan weet daar niets van. Binnen de interface
+heen en weer klikken helpt niet — het gaat om de pagina zelf.
+
+Zie je de card daarna nog niet, doe dan een **harde herlaadbeurt**:
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> (op een Mac
+<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>). De interface van Home Assistant
+is een webapp met een service worker die zijn eigen startbestanden bewaart, en
+een gewone herlaadbeurt kan die bewaarde versie opnieuw opdienen. In de app op
+telefoon of tablet: sluit de app helemaal af en open hem opnieuw.
+
+Hetzelfde geldt na een **update** van deze integratie. Het cardbestand zelf
+heeft de versie in zijn adres staan, dus dat wordt wel vanzelf opnieuw
+opgehaald; het is de pagina eromheen die het nog niet weet.
+
 ## Configuratie
 
 1. Instellingen → Apparaten & diensten → Integratie toevoegen → "GRIB Weather
@@ -514,6 +533,29 @@ Een handmatige installatie krijgt geen updates; die herhaal je zelf.
    EWAM 78, de DMI-modellen 120–132, GWAM 174 en GFS 384), het aantal
    bewaarde forecast-runs (default 2), het poll-interval (default 30 minuten) en
    **eigen kleurschalen per parameter** (zie hieronder) aan.
+
+### Wat je direct na het toevoegen ziet
+
+Een nieuwe bron levert meteen **vier entiteiten** op, en dat is in het begin
+alles wat je ziet. Dat is normaal, en het is goed te weten wat ze wel en niet
+zijn:
+
+- Die vier sensoren — **Runtijd**, **Verwachting tot**, **Frames** en
+  **Cachegrootte** — zijn er om te kunnen zien of een bron gezond is, en om erop
+  te automatiseren. Ze bevatten **niet** het weer zelf. Zie
+  [Sensoren](#sensoren).
+- Het weer zit op de **cards**, en die voeg je zelf aan een dashboard toe (zie
+  [Cards toevoegen aan een dashboard](#cards-toevoegen-aan-een-dashboard)).
+  Staat de card niet in de lijst, dan is de pagina nog niet herladen:
+  [Staan de cards niet in de lijst?](#staan-de-cards-niet-in-de-lijst-herlaad-de-pagina)
+
+**De eerste run wordt meteen opgehaald**, op de achtergrond — je hoeft niet op
+het volgende poll-moment te wachten. Hoe lang dat duurt hangt van de bron af:
+DWD en NOAA zijn er in een minuut, een KNMI-run is honderden megabytes en kost
+een paar minuten. De sensor **Frames** is het signaal: zolang die op 0 staat is
+er nog niets te zien, en zodra er een getal boven de nul staat vult de card
+zich. Blijft **Runtijd** leeg terwijl Frames op 0 blijft staan, kijk dan in het
+logboek — zie [Sleutels & problemen oplossen](#sleutels--problemen-oplossen).
 
 ### Een bron naar een andere dataset omzetten
 
@@ -1315,6 +1357,10 @@ Wat je in het logboek ziet (Instellingen → Systeem → Logboek):
 - **`KNMI weather charts unavailable`** — de KNMI-weerkaart kon niet worden
   opgehaald; de melding zegt waarom (bijv. een geweigerde sleutel). De rest van de
   integratie werkt gewoon door.
+- **De card staat niet in de lijst van de cardkiezer** — de pagina is na het
+  installeren niet herladen. Dit is de eerste om uit te sluiten, want er staat
+  geen foutmelding bij: Home Assistant kent de card simpelweg nog niet. Zie
+  [Staan de cards niet in de lijst?](#staan-de-cards-niet-in-de-lijst-herlaad-de-pagina)
 - **Kaarttegels met "Access blocked"** — de ondergrond; zie
   [Kaartlagen](#kaartlagen). Werk bij naar 0.29.1 of nieuwer en
   ververs het dashboard (de browser bewaart de geblokkeerde tegels even).
@@ -2274,6 +2320,25 @@ is in the catalog now.
 
 A manual installation gets no updates; you repeat it yourself.
 
+### Cards not in the list? Reload the page
+
+After installing you have to **reload the Home Assistant page in your browser**
+before `custom:grib-overlay-card` shows up in the card picker. That is not a
+bug: the integration registers the card when Home Assistant starts, and a page
+you already had open knows nothing about it. Clicking around inside the
+interface does not help — it is the page itself that has to be reloaded.
+
+If the card is still missing after that, do a **hard reload**:
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> (on a Mac
+<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>). The Home Assistant interface is a
+web app with a service worker that keeps its own start-up files, and an ordinary
+reload can serve that kept copy again. In the phone or tablet app: close the app
+completely and open it again.
+
+The same goes after an **update** of this integration. The card file itself
+carries the version in its address, so that one is re-fetched by itself; it is
+the page around it that does not know yet.
+
 ## Configuration
 
 1. Settings → Devices & services → Add integration → "GRIB Weather Overlay".
@@ -2301,6 +2366,27 @@ A manual installation gets no updates; you repeat it yourself.
    HARMONIE 60 hours, EWAM 78, the DMI models 120–132, GWAM 174 and GFS 384),
    the number of forecast runs to keep (default 2), the polling interval (default
    30 minutes) and **custom colour scales per parameter** (see below).
+
+### What you see right after adding a source
+
+A new source gives you **four entities** straight away, and at first that is all
+you see. That is normal, and it helps to know what they are and are not:
+
+- Those four sensors — **Run time**, **Forecast until**, **Frames** and **Cache
+  size** — exist so you can see whether a source is healthy, and automate on it.
+  They do **not** contain the weather itself. See [Sensors](#sensors).
+- The weather lives on the **cards**, which you add to a dashboard yourself (see
+  [Adding cards to a dashboard](#adding-cards-to-a-dashboard)). If the card is
+  not in the list, the page has not been reloaded yet:
+  [Cards not in the list?](#cards-not-in-the-list-reload-the-page)
+
+**The first run is fetched right away**, in the background — you do not have to
+wait for the next polling moment. How long it takes depends on the source: DWD
+and NOAA are done within a minute, a KNMI run is hundreds of megabytes and takes
+a few minutes. The **Frames** sensor is the signal: while it reads 0 there is
+nothing to show yet, and as soon as it reads a number above zero the card fills
+in. If **Run time** stays empty while Frames stays at 0, check the log — see
+[Keys & troubleshooting](#keys--troubleshooting).
 
 ### Pointing a source at another dataset
 
@@ -3095,6 +3181,10 @@ What you will see in the log (Settings → System → Logs):
 - **`KNMI weather charts unavailable`** — the KNMI weather map could not be
   fetched; the message says why (e.g. a refused key). The rest of the
   integration carries on.
+- **The card is not in the card picker's list** — the page was not reloaded
+  after installing. Rule this one out first, because it comes with no error at
+  all: Home Assistant simply does not know the card yet. See
+  [Cards not in the list?](#cards-not-in-the-list-reload-the-page)
 - **Map tiles saying "Access blocked"** — the base map; see [Map layers](#map-layers).
   Update to 0.29.1 or newer and reload the dashboard (the browser keeps the
   blocked tiles for a while).
