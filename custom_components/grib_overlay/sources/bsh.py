@@ -151,7 +151,7 @@ class BshSource(GribSource):
             with ftplib.FTP(_HOST, timeout=30) as ftp:
                 ftp.login()
                 names = ftp.nlst(_DIR)
-        except (ftplib.all_errors, OSError) as err:  # type: ignore[misc]
+        except ftplib.all_errors as err:
             raise GribSourceError(f"BSH FTP listing failed: {err}") from err
         return {m.group(1) for n in names if (m := _FILE_RE.search(n))}
 
@@ -213,7 +213,7 @@ class BshSource(GribSource):
                         dest = run_dir / f"current_{ddate:08d}{dtime:04d}.grib"
                         dest.write_bytes(bytes(rec_bytes))
                         paths.append(dest)
-        except (ftplib.all_errors, OSError) as err:  # type: ignore[misc]
+        except ftplib.all_errors as err:
             raise GribSourceError(f"BSH FTP download failed: {err}") from err
         return paths
 

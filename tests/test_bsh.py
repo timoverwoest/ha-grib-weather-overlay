@@ -8,7 +8,13 @@ hand-crafted GRIB1 records (no network).
 
 from __future__ import annotations
 
+import ftplib
+
+import pytest
+
 from custom_components.grib_overlay import grib1
+from custom_components.grib_overlay.sources import bsh
+from custom_components.grib_overlay.sources.base import GribSourceError
 from custom_components.grib_overlay.sources.bsh import KNOWN_DATASETS, _plan_blocks
 
 
@@ -138,3 +144,25 @@ def test_bsh_dataset_registered() -> None:
     assert current.kind == "vector"
     assert current.grib_filter_u["indicatorOfParameter"] == 49
     assert current.grib_filter_v["indicatorOfParameter"] == 50
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError(113, "Host is unreachable"), ftplib.error_perm("550 No such directory")],
+)
+def test_ftp_failure_becomes_a_source_error(monkeypatch, tmp_path, error) -> None:
+    """A dead or refusing BSH server surfaces as GribSourceError, not TypeError.
+
+    Until 0.50.1 the except clause nested ftplib.all_errors (itself a tuple)
+    inside another tuple, which Python rejects at match time.
+    """
+
+    def _raise(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(bsh.ftplib, "FTP", _raise)
+    source = bsh.BshSource()
+    with pytest.raises(GribSourceError, match="listing failed"):
+        source._list_runs()
+    with pytest.raises(GribSourceError, match="download failed"):
+        source._download_split("2026081512", tmp_path / "run", 6)
